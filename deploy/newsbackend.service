@@ -1,0 +1,21 @@
+[Unit]
+Description=Gunicorn daemon for newsbackend Django API
+After=network.target postgresql.service
+
+[Service]
+User=whmroor
+Group=www-data
+RuntimeDirectory=newsbackend
+WorkingDirectory=/home/whmroor/newsbackend
+EnvironmentFile=/home/whmroor/newsbackend/.env
+ExecStart=/home/whmroor/newsbackend/.venv/bin/gunicorn \
+          --access-logfile - \
+          --workers 3 \
+          --timeout 60 \
+          --bind unix:/run/newsbackend/gunicorn.sock \
+          config.wsgi:application
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

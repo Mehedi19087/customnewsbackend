@@ -1,6 +1,11 @@
 from django.contrib import admin
 
-from .models import Ad, Article, ArticleView, Category, District, EditorialMember
+from .models import Ad, Article, ArticleView, Category, District, EditorialMember, UploadedMedia
+
+
+@admin.register(UploadedMedia)
+class UploadedMediaAdmin(admin.ModelAdmin):
+    list_display = ("id", "image", "created_at")
 
 
 @admin.register(Category)

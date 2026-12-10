@@ -213,3 +213,89 @@ class NewsAPITest(APITestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
         self.assertEqual(res.data["data"]["name"], "Mr. Karim")
+
+
+@override_settings(
+    MEDIA_ROOT=TEMP_MEDIA_ROOT,
+    GUARDIAN_API_TOKEN="test-guardian-secret-token",
+    FRONTEND_SITE_URL="https://www.padmanews24.com",
+)
+class GuardianAPIAdapterTest(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            email="owner@guardian.test",
+            password="StrongPassword123!",
+        )
+        self.category = Category.objects.create(name="বাংলাদেশ", slug="bangladesh", serial=1)
+        self.auth_headers = {"HTTP_AUTHORIZATION": "Bearer test-guardian-secret-token"}
+
+    def test_guardian_full_publish_flow(self):
+        # 1. Missing token rejected
+        unauth = self.client.get("/api/guardian/v1/me")
+        self.assertEqual(unauth.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. /me returns required scopes
+        me_res = self.client.get("/api/guardian/v1/me", **self.auth_headers)
+        self.assertEqual(me_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(me_res.data["success"])
+        self.assertTrue(
+            {"news.read", "news.write", "categories.read", "media.write"}.issubset(
+                set(me_res.data["data"]["scopes"])
+            )
+        )
+
+        # 3. /categories?page=1 returns Guardian pagination contract
+        cat_res = self.client.get("/api/guardian/v1/categories?page=1", **self.auth_headers)
+        self.assertEqual(cat_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(cat_res.data["pagination"], {"page": 1, "last_page": 1})
+        self.assertEqual(cat_res.data["data"][0]["status"], "active")
+
+        # 4. /media uploads image and returns integer id
+        media_res = self.client.post(
+            "/api/guardian/v1/media",
+            {"image": _make_test_image("rss.png")},
+            format="multipart",
+            **self.auth_headers,
+        )
+        self.assertEqual(media_res.status_code, status.HTTP_201_CREATED)
+        media_id = media_res.data["data"]["id"]
+        self.assertIsInstance(media_id, int)
+
+        # 5. POST /news creates published article with media and external_id
+        payload = {
+            "title": "অটোমেটিক আরএসএস সংবাদ",
+            "content": "<p>মূল সংবাদ টেক্সট।</p>",
+            "category_ids": [self.category.id],
+            "status": "published",
+            "external_id": "tenant-5-article-99",
+            "media_id": media_id,
+        }
+        create_res = self.client.post(
+            "/api/guardian/v1/news", payload, format="json", **self.auth_headers
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        news_id = create_res.data["data"]["id"]
+
+        # 6. Retry POST /news with same external_id updates instead of duplicating
+        retry_res = self.client.post(
+            "/api/guardian/v1/news",
+            {**payload, "title": "আপডেটেড আরএসএস সংবাদ"},
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(retry_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(retry_res.data["data"]["id"], news_id)
+        self.assertEqual(Article.objects.filter(external_id="tenant-5-article-99").count(), 1)
+
+        # 7. GET /news/<id> confirms published status, image, and public_url
+        get_res = self.client.get(f"/api/guardian/v1/news/{news_id}", **self.auth_headers)
+        self.assertEqual(get_res.status_code, status.HTTP_200_OK)
+        item = get_res.data["data"]
+        self.assertEqual(item["status"], "published")
+        self.assertTrue(item["featured_image_url"])
+        self.assertIn("/r/", item["public_url"])
+
+        # 8. /r/<slug> redirects to frontend article URL
+        redir = self.client.get(f"/r/{item['slug']}")
+        self.assertEqual(redir.status_code, status.HTTP_302_FOUND)
+        self.assertTrue(redir["Location"].startswith("https://www.padmanews24.com/news/"))

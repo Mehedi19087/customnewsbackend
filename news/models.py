@@ -89,6 +89,13 @@ class Article(models.Model):
         blank=True,
         null=True,
     )
+    external_id = models.CharField(
+        max_length=120,
+        unique=True,
+        null=True,
+        blank=True,
+        db_index=True,
+    )
     is_breaking = models.BooleanField(default=False)
     published_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -191,3 +198,14 @@ class ArticleView(models.Model):
 
     def __str__(self):
         return f"{self.article_id} - {self.viewed_at}"
+
+
+class UploadedMedia(models.Model):
+    image = models.ImageField(upload_to="uploads/%Y/%m/")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"Media #{self.pk}"

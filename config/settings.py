@@ -117,6 +117,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 MAX_UPLOAD_IMAGE_MB = int(os.getenv("MAX_UPLOAD_IMAGE_MB", "5"))
 ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
 
+# External Guardian-compatible API adapter (for newspaper RSS auto-posting)
+GUARDIAN_API_TOKEN = os.getenv("GUARDIAN_API_TOKEN", "").strip()
+FRONTEND_SITE_URL = os.getenv("FRONTEND_SITE_URL", "https://www.padmanews24.com").rstrip("/")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CORS_ALLOWED_ORIGINS = _env_list("CORS_ALLOWED_ORIGINS", "")
